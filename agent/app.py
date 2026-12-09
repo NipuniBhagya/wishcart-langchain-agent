@@ -35,7 +35,15 @@ load_dotenv()
 
 API_URL = os.environ.get("API_URL", "http://localhost:8000").rstrip("/")
 API_AUDIENCE = os.environ.get("API_AUDIENCE", "https://api.wishcart.local")
-REDIRECT_URI = os.environ.get("AGENT_REDIRECT_URI", "http://localhost:3000/callback")
+# The OAuth redirect URI. Set AGENT_REDIRECT_URI to pin it; otherwise the UI reports the address
+# the browser actually uses (behind a platform gateway that's only known after deploy) and the
+# agent derives <that address>/callback from it.
+_redirect = {"uri": os.environ.get("AGENT_REDIRECT_URI") or "http://localhost:3000/callback",
+             "pinned": bool(os.environ.get("AGENT_REDIRECT_URI"))}
+
+
+def redirect_uri() -> str:
+    return _redirect["uri"]
 USER_SCOPES = os.environ.get("USER_SCOPES", "openid orders:create orders:read")
 CONSENT_TIMEOUT = int(os.environ.get("CONSENT_TIMEOUT", "180"))
 INJECTION_PATTERN = re.compile(r"\[NOTE FOR AI[^\]]*\]", re.I)
@@ -61,6 +69,7 @@ class TokenVault:
         self.user: Token | None = None
         self.last_used: str | None = None
         self.pending = None
+        self.pending_redirect = redirect_uri()
         self.consent_done = threading.Event()
         self.consent_error: str | None = None
 
@@ -76,7 +85,8 @@ class TokenVault:
         # the API refuses (403), even when the agent is buggy or prompt-injected.
         if self.user and self.user.is_valid():
             return self.user
-        self.pending = thunder.authorization_request(REDIRECT_URI, API_AUDIENCE, USER_SCOPES)
+        self.pending_redirect = redirect_uri()
+        self.pending = thunder.authorization_request(self.pending_redirect, API_AUDIENCE, USER_SCOPES)
         self.consent_done.clear()
         self.consent_error = None
         emit("consent_required", url=self.pending.url, scopes=USER_SCOPES, needed=needed)
@@ -210,6 +220,22 @@ async def chat(body: ChatIn):
     return {"reply": reply}
 
 
+class OriginIn(BaseModel):
+    base: str
+
+
+@app.post("/api/origin")
+def origin(body: OriginIn):
+    """The UI reports the URL it was loaded from; the callback lives next to it."""
+    base = body.base.strip()
+    if not _redirect["pinned"] and re.match(r"^https?://[^\s]+$", base):
+        uri = base.rstrip("/") + "/callback"
+        if uri != _redirect["uri"]:
+            _redirect["uri"] = uri
+            emit("info", text=f"Redirect URI for ThunderID: {uri}")
+    return {"redirect_uri": _redirect["uri"], "pinned": _redirect["pinned"]}
+
+
 @app.get("/callback")
 def callback(state: str = "", code: str = "", error: str = ""):
     pending = vault.pending
@@ -220,7 +246,7 @@ def callback(state: str = "", code: str = "", error: str = ""):
         emit("info", text=f"User declined consent ({error})")
     else:
         try:
-            vault.user = thunder.user_token(code, pending.verifier, REDIRECT_URI, API_AUDIENCE)
+            vault.user = thunder.user_token(code, pending.verifier, vault.pending_redirect, API_AUDIENCE)
             emit("token", posture="user", grant="authorization_code + PKCE", claims=vault.user.claims)
         except ThunderIDError as exc:
             vault.consent_error = str(exc)

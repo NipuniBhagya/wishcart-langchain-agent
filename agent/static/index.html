@@ -206,6 +206,9 @@ $('#reset').onclick = async () => {
   log.innerHTML = ''; timeline.innerHTML = '<p class="sectionTitle">Identity timeline — what the agent holds</p>';
   auditBody.innerHTML = ''; auditSeen = 0;
 };
+// Tell the agent which address the browser uses, so its OAuth callback works behind a gateway.
+fetch('api/origin', {method:'POST', headers:{'Content-Type':'application/json'},
+  body: JSON.stringify({base: location.origin + location.pathname.replace(/[^/]*$/, '')})}).catch(() => {});
 poll();
 </script>
 </body>

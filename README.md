@@ -111,12 +111,21 @@ set -a; source .env; set +a
 uvicorn api.main:app --host 0.0.0.0 --port 8000           # 0.0.0.0 so the cluster can reach it
 ```
 
+ThunderID listens on `localhost` only, so relay a cluster-facing port to it (keep it running):
+
+```bash
+brew install socat
+socat TCP-LISTEN:18090,fork,reuseaddr TCP:127.0.0.1:8090
+```
+
+On Colima, `192.168.5.2` reaches your Mac from the cluster on any network; test it in 4.3.
+
 **4.3 Check the cluster can reach your Mac** (try each host until both calls answer):
 
 ```bash
-for H in host.k3d.internal host.docker.internal host.lima.internal $(ipconfig getifaddr en0); do
+for H in 192.168.5.2 host.k3d.internal host.docker.internal $(ipconfig getifaddr en0); do
   echo "== $H"; kubectl run reach --rm -i --restart=Never --image=curlimages/curl -- \
-    sh -c "curl -sk -m 5 -o /dev/null -w 'thunderid %{http_code}\n' https://$H:8090/oauth2/jwks; \
+    sh -c "curl -sk -m 5 -o /dev/null -w 'thunderid %{http_code}\n' https://$H:18090/health/readiness; \
            curl -s  -m 5 -o /dev/null -w 'api %{http_code}\n'       http://$H:8000/audit"
 done
 ```
@@ -129,7 +138,7 @@ Use the first host where ThunderID returns 200 and the API returns 200 as `<HOST
 |---|---|
 | Source | Source Code → your repo, branch `main`, project path `/` |
 | Build | Python 3.12 (3.11 also works) · start command `uvicorn agent.app:app --host 0.0.0.0 --port 8000` |
-| Agent type | Custom API Agent · OpenAPI spec `agent/openapi.yaml` · port `8000` |
+| Agent type | Custom API Agent · OpenAPI spec `/agent/openapi.yaml` · port `8000` (readiness: TCP `8000`) |
 | Endpoint authentication | **Turn off** API key security (the browser UI can't send `X-API-Key`) |
 
 Environment variables (mark the ones in **bold** as *Secret*):
@@ -141,17 +150,18 @@ Environment variables (mark the ones in **bold** as *Secret*):
 | **`ANTHROPIC_API_KEY`** | your key |
 | `ANTHROPIC_MODEL` | `claude-sonnet-5-5` |
 | `THUNDERID_BASE_URL` | `https://localhost:8090` (what your browser uses) |
-| `THUNDERID_BACKCHANNEL_URL` | `https://<HOST>:8090` (what the pod uses) |
+| `THUNDERID_BACKCHANNEL_URL` | `https://<HOST>:18090` (what the pod uses; see 4.2) |
 | `THUNDERID_TLS_SERVER_NAME` | `localhost` (the name on ThunderID's certificate) |
 | `THUNDERID_CA_PEM_B64` | contents of `thunderid.pem.b64` |
 | `API_URL` | `http://<HOST>:8000` |
 | `API_AUDIENCE` | `https://api.wishcart.local` |
 | `USER_SCOPES` | `openid orders:create orders:read` |
-| `AGENT_REDIRECT_URI` | set in 4.5 |
+| `AGENT_REDIRECT_URI` | leave unset: the agent derives it (4.5) |
 
-**4.5 Wire up the redirect URI.** After the first deploy, copy the agent's URL from the console.
-Set `AGENT_REDIRECT_URI` to `<agent URL>/callback` and redeploy, then add the same URL to the
-agent's authorized redirect URIs in the ThunderID Console.
+**4.5 Register the redirect URI.** Leave `AGENT_REDIRECT_URI` unset. Open `<agent URL>/` once:
+the identity timeline shows `Redirect URI for ThunderID: <agent URL>/callback`. Add exactly that
+to the agent's authorized redirect URIs in the ThunderID Console. No redeploy needed.
+(Set `AGENT_REDIRECT_URI` only to pin it, e.g. `http://localhost:3000/callback` when running locally.)
 
 **4.6 Smoke test.** Open `<agent URL>/` (keep the trailing slash) and run the three acts.
 If the identity timeline stays empty, open the agent's logs in the console: `SSLError` means
