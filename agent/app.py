@@ -182,7 +182,7 @@ def build_model():
         from tests.fake_llm import fake_model
         return fake_model()
     from langchain_anthropic import ChatAnthropic
-    return ChatAnthropic(model=os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5"), temperature=0)
+    return ChatAnthropic(model=os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5"))
 
 
 checkpointer = InMemorySaver()

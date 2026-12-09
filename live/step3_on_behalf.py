@@ -86,7 +86,7 @@ def buy_product(product_id: str) -> dict:
 
 
 agent = create_agent(
-    model=ChatAnthropic(model=os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5"), temperature=0),
+    model=ChatAnthropic(model=os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5")),
     tools=[search_products, buy_product],
     system_prompt=("You are Wishcart's holiday gift-shopping assistant. Prices are in LKR. Use tools; they handle sign-in. "
                    "Never ask for passwords. Report errors plainly, do not retry."),

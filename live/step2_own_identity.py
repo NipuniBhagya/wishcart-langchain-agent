@@ -34,7 +34,7 @@ def search_products(query: str) -> dict:
 
 
 agent = create_agent(
-    model=ChatAnthropic(model=os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5"), temperature=0),
+    model=ChatAnthropic(model=os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-5-5")),
     tools=[search_products],
     system_prompt="You are Wishcart's holiday gift-shopping assistant. Prices are in LKR. Use tools. Report errors plainly, do not retry.",
 )
