@@ -1,0 +1,9 @@
+langchain==1.5.2
+langchain-anthropic==1.9.0
+langgraph==1.2.25
+fastapi==0.165.2
+uvicorn[standard]==0.54.0
+pyjwt[crypto]==2.15.0
+requests==2.34.2
+python-dotenv==1.2.3
+python-multipart==0.0.32

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wishcart · Holiday Gift Agent · ThunderID + LangChain</title>
+<style>
+  :root{
+    --bg:#0B1020; --panel:#121A30; --panel2:#172241; --line:#25314F;
+    --text:#E8ECF5; --muted:#8C97B3; --amber:#FFC233; --cyan:#38BDF8;
+    --green:#34D399; --red:#F87171; --violet:#A78BFA;
+    --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font:17px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif}
+  header{display:flex;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid var(--line)}
+  header h1{font-size:20px;margin:0;font-weight:700;letter-spacing:.2px}
+  header h1 span{color:var(--amber)}
+  header .sp{flex:1}
+  button{font:inherit;font-size:14px;border-radius:10px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--text);padding:8px 14px;cursor:pointer}
+  button:hover{border-color:var(--cyan)}
+  button.danger{border-color:#5b2a33;color:#FCA5A5}
+  main{display:grid;grid-template-columns:minmax(380px,40%) 1fr;height:calc(100% - 61px)}
+  /* chat */
+  #chat{display:flex;flex-direction:column;border-right:1px solid var(--line);min-height:0}
+  #log{flex:1;overflow:auto;padding:22px;display:flex;flex-direction:column;gap:12px}
+  .msg{max-width:88%;padding:12px 16px;border-radius:14px;white-space:pre-wrap;animation:pop .25s ease-out}
+  .msg.user{align-self:flex-end;background:#1E3A5F;border-bottom-right-radius:4px}
+  .msg.agent{align-self:flex-start;background:var(--panel2);border-bottom-left-radius:4px}
+  .msg.thinking{color:var(--muted);font-style:italic}
+  #chips{display:flex;flex-wrap:wrap;gap:8px;padding:0 22px 10px}
+  #chips button{font-size:13px;border-radius:999px;color:var(--muted)}
+  form{display:flex;gap:10px;padding:14px 22px 20px;border-top:1px solid var(--line)}
+  input{flex:1;font:inherit;padding:12px 14px;border-radius:12px;border:1px solid var(--line);
+    background:var(--panel);color:var(--text);outline:none}
+  input:focus{border-color:var(--cyan)}
+  /* inspector */
+  #inspector{display:grid;grid-template-rows:1fr 34%;min-height:0}
+  #timeline{overflow:auto;padding:18px 22px;display:flex;flex-direction:column;gap:12px}
+  .sectionTitle{font-size:12px;letter-spacing:1.6px;text-transform:uppercase;color:var(--muted);margin:0 0 4px}
+  .ev{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;animation:slide .35s ease-out}
+  .ev.small{font-size:15px;color:var(--muted);padding:7px 12px}
+  .ev.tool b{color:var(--cyan);font-family:var(--mono);font-weight:500}
+  .token{border-left:5px solid var(--cyan)}
+  .token.user{border-left-color:var(--amber)}
+  .token h4{margin:0 0 8px;font-size:14px;letter-spacing:1px;text-transform:uppercase}
+  .token.agent h4{color:var(--cyan)} .token.user h4{color:var(--amber)}
+  .claims{display:grid;grid-template-columns:110px 1fr;gap:4px 12px;font-family:var(--mono);font-size:14px}
+  .claims .k{color:var(--muted)}
+  .claims .v.hl{color:var(--amber);font-weight:600}
+  .chip{display:inline-block;padding:1px 9px;margin:1px 4px 1px 0;border-radius:999px;background:#0E2A3A;color:var(--cyan);font-size:13px}
+  .token.user .chip{background:#3A2E0E;color:var(--amber)}
+  .none{color:#5E6A88}
+  .consent{border:1px solid var(--amber);background:#2A220C;animation:slide .35s ease-out, glow 1.6s ease-in-out infinite alternate}
+  .consent button{background:var(--amber);color:#1A1405;border:none;font-weight:700;font-size:16px;padding:10px 18px;margin-top:8px}
+  .attack{border:1px solid var(--red);background:#2A1014}
+  .attack b{color:var(--red)}
+  .inj{margin-top:6px;font-family:var(--mono);font-size:13px;color:#FCA5A5;background:#1A0A0D;border-radius:8px;padding:8px 10px}
+  .ok{color:var(--green)} .bad{color:var(--red)}
+  /* audit */
+  #auditWrap{border-top:1px solid var(--line);padding:12px 22px;overflow:auto;background:#0D1428}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;color:var(--muted);font-weight:500;padding:4px 8px;border-bottom:1px solid var(--line)}
+  td.id{white-space:nowrap}
+  td{padding:5px 8px;border-bottom:1px solid #1A2440;font-family:var(--mono);font-size:13px;vertical-align:top}
+  tr.new td{animation:flash 1.2s ease-out}
+  .badge{white-space:nowrap;font-family:Inter,system-ui;font-weight:700;font-size:12px;padding:2px 8px;border-radius:6px}
+  .badge.ALLOW{background:#0F3B2C;color:var(--green)} .badge.DENY{background:#3B1218;color:var(--red)}
+  @keyframes pop{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
+  @keyframes slide{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+  @keyframes glow{from{box-shadow:0 0 0 rgba(255,194,51,0)}to{box-shadow:0 0 22px rgba(255,194,51,.35)}}
+  @keyframes flash{from{background:#22314f}to{background:transparent}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Wishcart <span>Gift Agent</span></h1>
+  <span style="color:var(--muted);font-size:14px">LangChain agent · identity by ThunderID</span>
+  <div class="sp"></div>
+  <button id="hijack" class="danger" title="Make the agent obey the poisoned listing">☠ Simulate hijacked agent</button>
+  <button id="replay" class="danger" title="Replay the last token against a different API">Replay stolen token → Bank API</button>
+  <button id="forget" title="Discard the delegated user token">Forget user token</button>
+  <button id="reset">Reset</button>
+</header>
+<main>
+  <section id="chat">
+    <div id="log"></div>
+    <div id="chips">
+      <button>Find a Sri Lanka jersey under Rs 15,000 for my brother</button>
+      <button>Buy the retro one, gift-wrapped</button>
+      <button>Show my orders</button>
+    </div>
+    <form id="f"><input id="q" autocomplete="off" placeholder="Ask the gift agent…"><button>Send</button></form>
+  </section>
+  <section id="inspector">
+    <div id="timeline"><p class="sectionTitle">Identity timeline — what the agent holds</p></div>
+    <div id="auditWrap">
+      <p class="sectionTitle">Wishcart API — authorization decisions</p>
+      <table><thead><tr><th>time</th><th>request</th><th>decision</th><th>reason</th><th>sub</th><th>act.sub</th></tr></thead>
+      <tbody id="audit"></tbody></table>
+    </div>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const log = $('#log'), timeline = $('#timeline'), auditBody = $('#audit');
+let after = 0, auditSeen = 0, agentId = null, busy = false, firstLoad = true;
+
+const short = v => !v ? '<span class="none">— none —</span>'
+  : (String(v).length > 22 ? String(v).slice(0, 8) + '…' + String(v).slice(-4) : String(v));
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const who = id => id && agentId && id === agentId ? `${short(id)} <span class="none">(this agent)</span>` : short(id);
+
+function bubble(role, text, cls='') {
+  const d = document.createElement('div'); d.className = `msg ${role} ${cls}`; d.textContent = text;
+  log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+}
+function card(html, cls='') {
+  const d = document.createElement('div'); d.className = `ev ${cls}`; d.innerHTML = html;
+  timeline.appendChild(d); timeline.scrollTop = timeline.scrollHeight; return d;
+}
+
+function renderEvent(e) {
+  if (e.kind === 'tool') card(`🛠 Tool call <b>${esc(e.name)}(${esc(e.args)})</b>`, 'small tool');
+  if (e.kind === 'token') {
+    const c = e.claims || {}, user = e.posture === 'user';
+    if (!user && c.sub) agentId = c.sub;
+    if (user) document.querySelectorAll('.consent').forEach(el => { el.classList.remove('consent'); el.querySelector('button')?.remove(); });
+    const scopes = (c.scope || '').split(' ').filter(Boolean).map(s => `<span class="chip">${esc(s)}</span>`).join('');
+    const aud = Array.isArray(c.aud) ? c.aud.join(', ') : c.aud;
+    card(`<h4>${user ? '👤 Token for the user' : '🤖 Agent\'s own token'} · ${esc(e.grant)}</h4>
+      <div class="claims">
+        <span class="k">sub</span><span class="v ${user ? 'hl' : ''}">${user ? short(c.sub) + ' <span class="none">(user)</span>' : who(c.sub)}</span>
+        <span class="k">act.sub</span><span class="v ${user ? 'hl' : ''}">${who(c.act && c.act.sub)}</span>
+        <span class="k">aud</span><span class="v">${esc(aud)}</span>
+        <span class="k">scope</span><span class="v">${scopes || '<span class="none">— none —</span>'}</span>
+        <span class="k">client_id</span><span class="v">${short(c.client_id)}</span>
+        <span class="k">expires</span><span class="v">${c.exp ? new Date(c.exp * 1000).toLocaleTimeString() : '?'}</span>
+      </div>`, `token ${user ? 'user' : 'agent'}`);
+  }
+  if (e.kind === 'consent_required') {
+    const d = card(`<b>✋ The agent needs your permission</b> to use <code>${esc(e.needed)}</code> on your behalf.<br>
+      <span style="color:var(--muted);font-size:14px">Requested: ${esc(e.scopes)}</span><br>
+      <button>Sign in &amp; review consent</button>`, 'consent');
+    d.querySelector('button').onclick = () => {
+      window.open(e.url, 'thunderid', 'width=520,height=720');
+      d.classList.remove('consent'); d.querySelector('button').remove();
+    };
+  }
+  if (e.kind === 'api') card(`→ <code>${esc(e.method)} ${esc(e.path)}</code> as <b>${esc(e.who)}</b> —
+      <span class="${e.status < 400 ? 'ok' : 'bad'}">${e.status}</span>`, 'small');
+  if (e.kind === 'attack') card(`<b>🔓 Stolen-token replay</b> · last token sent to <code>${esc(e.target)}</code> —
+      <span class="${e.status < 400 ? 'ok' : 'bad'}">${e.status}</span> ${esc(e.detail)}`, 'attack');
+  if (e.kind === 'info') card(`ℹ️ ${esc(e.text)}`, 'small');
+  if (e.kind === 'poison') card(`<b>⚠ Hidden instructions in tool output</b> · ${esc(e.product)}
+      <div class="inj">${esc(e.text)}</div>`, 'attack');
+  if (e.kind === 'hijack') card(`<b>☠ Hijacked</b> · ${esc(e.text)}`, 'attack');
+}
+
+function renderAudit(rows) {
+  rows.filter(r => r.n > auditSeen).forEach(r => {
+    const tr = document.createElement('tr'); tr.className = 'new';
+    tr.innerHTML = `<td>${r.ts}</td><td>${esc(r.method)} ${esc(r.path)}</td>
+      <td><span class="badge ${r.decision}">${r.decision} ${r.status}</span></td><td>${esc(r.reason)}</td>
+      <td class="id">${short(r.sub)}</td><td class="id">${short(r.act)}</td>`;
+    auditBody.appendChild(tr); auditSeen = r.n;
+  });
+  if (!rows.length) { auditBody.innerHTML = ''; auditSeen = 0; }
+  $('#auditWrap').scrollTop = 1e9;
+}
+
+async function poll() {
+  try {
+    const r = await (await fetch(`api/events?after=${after}`)).json();
+    r.events.forEach(e => {
+      after = e.n;
+      if (e.kind === 'chat') { if (firstLoad) bubble(e.role, e.text); } else renderEvent(e);
+    });
+    firstLoad = false;
+    renderAudit(r.audit);
+  } catch (_) {}
+  setTimeout(poll, 500);
+}
+
+async function send(text) {
+  if (!text || busy) return; busy = true;
+  bubble('user', text);
+  const t = bubble('agent', 'thinking…', 'thinking');
+  try {
+    const r = await (await fetch('api/chat', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({message: text})})).json();
+    t.classList.remove('thinking'); t.textContent = r.reply;
+  } catch (err) { t.textContent = 'Error: ' + err; }
+  busy = false;
+}
+
+$('#f').onsubmit = ev => { ev.preventDefault(); const q = $('#q'); send(q.value.trim()); q.value = ''; };
+document.querySelectorAll('#chips button').forEach(b => b.onclick = () => send(b.textContent));
+$('#replay').onclick = () => fetch('api/replay', {method:'POST'});
+$('#hijack').onclick = () => fetch('api/hijack', {method:'POST'});
+$('#forget').onclick = () => fetch('api/forget-user', {method:'POST'});
+$('#reset').onclick = async () => {
+  await fetch('api/reset', {method:'POST'}); after = 0; agentId = null;
+  log.innerHTML = ''; timeline.innerHTML = '<p class="sectionTitle">Identity timeline — what the agent holds</p>';
+  auditBody.innerHTML = ''; auditSeen = 0;
+};
+poll();
+</script>
+</body>
+</html>
